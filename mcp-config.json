@@ -32,7 +32,7 @@
 		},
 		"bruno": {
 			"command": "bunx",
-			"args": ["--bun", "@usebruno/mcp@latest"]
+			"args": ["@usebruno/mcp@latest"]
 		}
 	}
 }
