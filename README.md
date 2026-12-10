@@ -15,19 +15,23 @@ Kode ditulis dalam TypeScript sebagai **monorepo Bun workspaces** (satu folder p
 │ OpenCode  ── hooks (bun)      │           │      │ LLM + embeddings                          │
 │                               │           │      ▼                                           │
 │ supergateway :20131 (MCP)     │           │ llm-proxy :20129 ──▶ 9router :20128 ──▶ provider │
+│                               │           │                          │ /v1/compress        │
+│                               │           │                          ▼                     │
+│                               │           │                       headroom :8787           │
 │                               │           │                          ▲                       │
 │ Zed ──────────────────────────┼──────────▶│ zed-adapter :20130 ──────┘                       │
 └───────────────────────────────┘           └──────────────────────────────────────────────────┘
 ```
 
-| Layanan       | Berjalan di                   | Fungsi                                                                                                          |
-| ------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `supermemory` | container                     | Server memori (binary rilis resmi, checksum diverifikasi saat build), embedding lokal `Xenova/bge-base-en-v1.5` |
-| `9router`     | container (`decolua/9router`) | Gateway LLM kompatibel OpenAI, menyimpan login provider                                                         |
-| `llm-proxy`   | container                     | Perantara supermemory → 9router: `stream:false` di chat, `dimensions` dan `usage` di embeddings                 |
-| `zed-adapter` | container                     | Mengubah `/v1/completions` milik Zed menjadi `/chat/completions` 9router                                        |
-| hooks         | Mac (bun)                     | Menyuntik dan menyimpan memori per sesi agent                                                                   |
-| supergateway  | Mac (brew)                    | Satu pintu untuk semua server MCP di `mcp-config.json`                                                          |
+| Layanan       | Berjalan di                                    | Fungsi                                                                                                          |
+| ------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `supermemory` | container                                      | Server memori (binary rilis resmi, checksum diverifikasi saat build), embedding lokal `Xenova/bge-base-en-v1.5` |
+| `9router`     | container (`decolua/9router`)                  | Gateway LLM kompatibel OpenAI, menyimpan login provider                                                         |
+| `headroom`    | container (`ghcr.io/headroomlabs-ai/headroom`) | Kompresor konteks (`POST /v1/compress`) yang dipanggil 9router saat toggle **Compress context** aktif           |
+| `llm-proxy`   | container                                      | Perantara supermemory → 9router: `stream:false` di chat, `dimensions` dan `usage` di embeddings                 |
+| `zed-adapter` | container                                      | Mengubah `/v1/completions` milik Zed menjadi `/chat/completions` 9router                                        |
+| hooks         | Mac (bun)                                      | Menyuntik dan menyimpan memori per sesi agent                                                                   |
+| supergateway  | Mac (brew)                                     | Satu pintu untuk semua server MCP di `mcp-config.json`                                                          |
 
 Server MCP seperti playwright, chrome-devtools, pdfcraft dan figcraft butuh mesin Anda, sehingga supergateway tidak ikut di container.
 
@@ -40,13 +44,14 @@ supermemory-local/
 ├── apps/
 │   ├── supermemory-server/     # Dockerfile (binary rilis) + entrypoint.sh + .env.example
 │   ├── 9router/                # Dockerfile (image decolua/9router) + .env.example
+│   ├── headroom/               # Dockerfile (image ghcr.io/headroomlabs-ai/headroom) + .env.example
 │   ├── llm-proxy/              # Dockerfile + src: proxy supermemory → 9router
 │   ├── zed-adapter/            # Dockerfile + src: adapter edit prediction Zed
 │   └── hooks/                  # jalan di Mac: hook, installer, self-test, plugin OpenCode
 ├── packages/
 │   ├── shared/                 # tsyringe (di.ts), logger, env, Bun.serve
 │   └── client/                 # client HTTP server memori + resolver project
-├── docker-compose.yml          # 4 layanan sekaligus, hanya `expose` (stack lokal)
+├── docker-compose.yml          # 5 layanan sekaligus, hanya `expose` (stack lokal)
 ├── docker-compose.local.yml    # tambahan lokal: publish port ke 127.0.0.1
 ├── mcp-config.json             # server MCP untuk supergateway lokal
 ├── .env.example                # konfigurasi lokal (compose + hooks)
@@ -74,13 +79,14 @@ bun run stop             # docker compose down + stop supergateway (volume dan d
 
 `start` membangun image, menunggu semua container `healthy` (boot pertama mengunduh model embedding ±50 detik), lalu menyalakan supergateway. Port dipublish hanya ke `127.0.0.1`:
 
-| URL                                     | Isi                         |
-| --------------------------------------- | --------------------------- |
-| `http://127.0.0.1:6767`                 | Supermemory                 |
-| `http://127.0.0.1:20128`                | Dashboard dan `/v1` 9router |
-| `http://127.0.0.1:20129`                | llm-proxy                   |
-| `http://127.0.0.1:20130/v1/completions` | Adapter Zed                 |
-| `http://127.0.0.1:20131/<server>/mcp`   | Gateway MCP                 |
+| URL                                     | Isi                                  |
+| --------------------------------------- | ------------------------------------ |
+| `http://127.0.0.1:6767`                 | Supermemory                          |
+| `http://127.0.0.1:20128`                | Dashboard dan `/v1` 9router          |
+| `http://127.0.0.1:20129`                | llm-proxy                            |
+| `http://127.0.0.1:20130/v1/completions` | Adapter Zed                          |
+| `http://127.0.0.1:8787`                 | Headroom (`/health`, `/v1/compress`) |
+| `http://127.0.0.1:20131/<server>/mcp`   | Gateway MCP                          |
 
 `bun run start:mcp` / `stop:mcp` hanya mengurus supergateway, dipakai bila server memori berjalan di VPS.
 
@@ -123,14 +129,15 @@ Memakai tag `<project>_selftest` supaya catatan uji tidak bercampur dengan memor
 
 ## 🌐 Deploy ke VPS dengan Dokploy
 
-Tiap service di `apps/` dideploy sebagai **Application** Dokploy tersendiri dari repo yang sama (monorepo): empat container terpisah, masing-masing punya environment, volume, domain dan log sendiri. Mac hanya menjalankan hooks dan supergateway (server MCP seperti playwright butuh mesin Anda, jadi tetap lokal).
+Tiap service di `apps/` dideploy sebagai **Application** Dokploy tersendiri dari repo yang sama (monorepo): lima container terpisah, masing-masing punya environment, volume, domain dan log sendiri. Mac hanya menjalankan hooks dan supergateway (server MCP seperti playwright butuh mesin Anda, jadi tetap lokal).
 
-| App Dokploy          | Dockerfile Path                      | Port    | Volume (Advanced → Volumes)     | Domain                                                  |
-| -------------------- | ------------------------------------ | ------- | ------------------------------- | ------------------------------------------------------- |
-| `9router`            | `apps/9router/Dockerfile`            | `20128` | `ninerouter-data` → `/app/data` | `router.example.com`                                    |
-| `llm-proxy`          | `apps/llm-proxy/Dockerfile`          | `20129` | -                               | tidak ada (internal)                                    |
-| `supermemory-server` | `apps/supermemory-server/Dockerfile` | `6767`  | `supermemory-data` → `/data`    | `memory.example.com`                                    |
-| `zed-adapter`        | `apps/zed-adapter/Dockerfile`        | `20130` | -                               | `zed.example.com` (opsional, wajib `ZED_ADAPTER_TOKEN`) |
+| App Dokploy          | Dockerfile Path                      | Port    | Volume (Advanced → Volumes)                 | Domain                                                  |
+| -------------------- | ------------------------------------ | ------- | ------------------------------------------- | ------------------------------------------------------- |
+| `9router`            | `apps/9router/Dockerfile`            | `20128` | `ninerouter-data` → `/app/data`             | `router.example.com`                                    |
+| `llm-proxy`          | `apps/llm-proxy/Dockerfile`          | `20129` | -                                           | tidak ada (internal)                                    |
+| `supermemory-server` | `apps/supermemory-server/Dockerfile` | `6767`  | `supermemory-data` → `/data`                | `memory.example.com`                                    |
+| `zed-adapter`        | `apps/zed-adapter/Dockerfile`        | `20130` | -                                           | `zed.example.com` (opsional, wajib `ZED_ADAPTER_TOKEN`) |
+| `headroom`           | `apps/headroom/Dockerfile`           | `8787`  | `headroom-data` → `/home/nonroot/.headroom` | tidak ada (internal, hanya dipanggil 9router)           |
 
 ### 1. Siapkan VPS dan domain
 
@@ -147,7 +154,7 @@ curl -sSL https://dokploy.com/install.sh | sh
 
 Skrip memasang Docker bila belum ada. Setelah selesai buka `http://<ip-vps>:3000` dan buat akun admin. Pastikan firewall mengizinkan port 80, 443 dan 3000.
 
-### 3. Buat empat Application
+### 3. Buat lima Application
 
 Dalam satu project, ulangi untuk tiap baris tabel di atas: **Create Service** → **Application**, lalu tab **General**:
 
@@ -163,12 +170,13 @@ Variabel dibagi dua kelompok. Nilai yang harus sama di beberapa app ditulis **se
 
 **Variabel project** (halaman project → tab **Environment**, isi `dokploy.env.example`). App merujuknya dengan `${{project.NAMA}}`:
 
-| Variabel                           | Dipakai oleh                        | Isi                                                                                        |
-| ---------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| `NINEROUTER_URL`                   | `llm-proxy`, `zed-adapter`          | `http://<App Name 9router>:20128/v1`                                                       |
-| `LLM_PROXY_URL`                    | `supermemory-server`                | `http://<App Name llm-proxy>:20129`                                                        |
-| `OPENAI_API_KEY`                   | `supermemory-server`, `zed-adapter` | string apa saja selama 9router belum mewajibkan key; sesudahnya key dari dashboard 9router |
-| `SUPERMEMORY_EMBEDDING_DIMENSIONS` | `supermemory-server`, `llm-proxy`   | `768`; harus sama di keduanya, ganti bersama model embedding                               |
+| Variabel                           | Dipakai oleh                        | Isi                                                                                                                           |
+| ---------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `NINEROUTER_URL`                   | `llm-proxy`, `zed-adapter`          | `http://<App Name 9router>:20128/v1`                                                                                          |
+| `HEADROOM_URL`                     | `9router`                           | `http://<App Name headroom>:8787`; default untuk toggle **Compress context**, nilai yang disimpan di dashboard 9router menang |
+| `LLM_PROXY_URL`                    | `supermemory-server`                | `http://<App Name llm-proxy>:20129`                                                                                           |
+| `OPENAI_API_KEY`                   | `supermemory-server`, `zed-adapter` | string apa saja selama 9router belum mewajibkan key; sesudahnya key dari dashboard 9router                                    |
+| `SUPERMEMORY_EMBEDDING_DIMENSIONS` | `supermemory-server`, `llm-proxy`   | `768`; harus sama di keduanya, ganti bersama model embedding                                                                  |
 
 **Khusus app** (tab **Environment** tiap app, isi `apps/<service>/.env.example`; baris `${{project.…}}` di sana disalin apa adanya):
 
@@ -178,8 +186,9 @@ Variabel dibagi dua kelompok. Nilai yang harus sama di beberapa app ditulis **se
 | `llm-proxy`          | tidak ada (`OPENAI_BASE_URL` dan dimensi dari variabel project)                                                                                      |
 | `supermemory-server` | `OPENAI_MODEL`, `SUPERMEMORY_EMBEDDING_PROVIDER`, `SUPERMEMORY_EMBEDDING_MODEL`, `SUPERMEMORY_INGEST_CONCURRENCY`, `SUPERMEMORY_EMBEDDING_RAM_LIMIT` |
 | `zed-adapter`        | `ZED_ADAPTER_TOKEN` (`openssl rand -hex 24`), `ZED_ADAPTER_REASONING_EFFORT`                                                                         |
+| `headroom`           | tidak ada (`HEADROOM_COMPRESS_ALLOW_REMOTE=1` sudah di Dockerfile/compose; tanpa token, jangan beri domain publik)                                   |
 
-`OPENAI_BASE_URL` sengaja tidak dibagi: nilainya berbeda per app (`supermemory-server` ke `llm-proxy`, yang lain ke 9router). Variabel yang hanya dipakai di Mac (`SUPERMEMORY_API_URL`, `SUPERMEMORY_API_KEY`, `TRANSLATE_MODEL`, `CONTEXT7_API_KEY`) tidak dimasukkan ke Dokploy. Urutan pengisian: variabel project dulu (kecuali URL, isi setelah App Name tiap app ada), lalu `9router`, `llm-proxy`, `supermemory-server`, `zed-adapter`.
+`OPENAI_BASE_URL` sengaja tidak dibagi: nilainya berbeda per app (`supermemory-server` ke `llm-proxy`, yang lain ke 9router). Variabel yang hanya dipakai di Mac (`SUPERMEMORY_API_URL`, `SUPERMEMORY_API_KEY`, `TRANSLATE_MODEL`, `CONTEXT7_API_KEY`) tidak dimasukkan ke Dokploy. Urutan pengisian: variabel project dulu (kecuali URL, isi setelah App Name tiap app ada), lalu `9router`, `llm-proxy`, `supermemory-server`, `zed-adapter`, `headroom`.
 
 Tab **Advanced** → **Volumes** → **Volume Mount** untuk `9router` dan `supermemory-server` sesuai tabel (data hilang tiap deploy tanpa volume). Biarkan replica 1.
 
@@ -191,7 +200,7 @@ Tab **Domains** → **Create Domain** di app yang bertanda domain pada tabel: **
 
 ### 6. Deploy
 
-Deploy berurutan: `9router`, `llm-proxy`, `supermemory-server`, `zed-adapter`. Pantau tab **Logs** tiap app. Healthcheck ada di Dockerfile, dan boot pertama `supermemory-server` butuh beberapa menit (unduh binary dan model embedding). Domain baru hidup setelah container `healthy`.
+Deploy berurutan: `headroom`, `9router`, `llm-proxy`, `supermemory-server`, `zed-adapter`. Pantau tab **Logs** tiap app. Healthcheck ada di Dockerfile, dan boot pertama `supermemory-server` butuh beberapa menit (unduh binary dan model embedding). Domain baru hidup setelah container `healthy`.
 
 ### 7. Login provider di 9router
 
@@ -251,13 +260,14 @@ bun run launchd uninstall    # hapus kedua agent (log di data/ tetap); pakai ini
 ### 10. Pembaruan dan backup
 
 - Perubahan kode: push ke branch, lalu **Deploy** ulang app yang berubah. Untuk deploy otomatis, salin **Webhook URL** dari tab **Deployments** tiap app ke repo (Settings → Webhooks, event Push), dan isi **Watch Paths** (tab General) supaya push hanya men-deploy app yang terkena: `apps/llm-proxy/**`, `packages/shared/**`, `bun.lock` untuk `llm-proxy` (sama untuk `zed-adapter`); `apps/supermemory-server/**` untuk server memori; `apps/9router/**` untuk 9router.
-- Versi 9router: `ARG NINEROUTER_VERSION` di `apps/9router/Dockerfile`. Versi supermemory-server: `ARG SUPERMEMORY_VERSION` di `apps/supermemory-server/Dockerfile`.
+- Versi 9router: `ARG NINEROUTER_VERSION` di `apps/9router/Dockerfile`. Versi supermemory-server: `ARG SUPERMEMORY_VERSION` di `apps/supermemory-server/Dockerfile`. Versi Headroom: `ARG HEADROOM_VERSION` di `apps/headroom/Dockerfile`.
+- **Compress context (Headroom) di 9router:** setelah `headroom` dan `9router` ter-deploy, buka dashboard 9router → Token Saver, aktifkan **Compress context** dan isi URL Headroom (`http://headroom:8787` untuk compose lokal; `http://<App Name headroom>:8787` di Dokploy). Env `HEADROOM_URL` hanya menjadi default untuk instalasi baru: nilai yang sudah tersimpan di DB 9router menang, jadi ganti di dashboard, bukan hanya di env. 9Router memanggil `POST {URL}/v1/compress` sebelum meneruskan request ke provider dan gagal-terbuka (request asli dikirim) bila Headroom mati atau error. Jangan beri app `headroom` domain publik: compose/Dockerfile menyetel `HEADROOM_COMPRESS_ALLOW_REMOTE=1` supaya 9router antar-container bisa memanggil `/v1/compress`, dan tanpa token rutenya terbuka untuk siapa pun yang bisa menjangkau port 8787.
 - Backup: volume `supermemory-data` (memori) dan `ninerouter-data` (login provider).
 - **Upgrade supermemory-server** (prosedur resmi, <https://supermemory.ai/docs/self-hosting/docker>): (1) tunggu impor/ingest selesai, karena restart mematikan antrean dokumen yang sedang diproses; (2) hentikan app lalu salin seluruh `/data` (di VPS: `docker run --rm -v <volume>:/data -v "$PWD":/backup alpine tar czf /backup/supermemory-data.tgz -C /data .`); (3) naikkan `ARG SUPERMEMORY_VERSION`, push, **Deploy**; (4) cek `GET /v3/health` lalu `bun run test-memory` dengan `SUPERMEMORY_API_KEY` terisi. Server baru memverifikasi backup lengkap sebelum memigrasi store, dan cleanup-nya bisa menghapus dokumen duplikat lama beserta tautan sumbernya. Rollback hanya dengan memulihkan backup dan memakai versi lama; jangan arahkan image lama ke store yang sudah dimigrasi. Jangan `docker compose down -v` atau hapus volume.
 
 ### Alternatif: satu stack Compose
 
-Bila lebih suka satu service untuk keempatnya: **Create Service** → **Compose**, **Compose Type** `Docker Compose`, **Compose Path** `./docker-compose.yml`. Environment diisi dari `.env.example` (bagian compose), domain per service lewat tab **Domains** (`supermemory` `6767`, `9router` `20128`). File compose yang sama dipakai lokal.
+Bila lebih suka satu service untuk kelimanya: **Create Service** → **Compose**, **Compose Type** `Docker Compose`, **Compose Path** `./docker-compose.yml`. Environment diisi dari `.env.example` (bagian compose), domain per service lewat tab **Domains** (`supermemory` `6767`, `9router` `20128`; jangan beri domain ke `headroom`). File compose yang sama dipakai lokal.
 
 ### Catatan
 
@@ -399,6 +409,6 @@ bun run format
 
 ### Log
 
-- Container: `bun run logs` atau `docker compose logs <layanan>` (`supermemory`, `9router`, `llm-proxy`, `zed-adapter`)
+- Container: `bun run logs` atau `docker compose logs <layanan>` (`supermemory`, `9router`, `llm-proxy`, `zed-adapter`, `headroom`)
 - Gateway MCP: `data/supergateway.log`
 - Hooks: `~/.supermemory-hook.log`

@@ -7,3 +7,5 @@ services:
     ports: ['127.0.0.1:20130:20130']
   supermemory:
     ports: ['127.0.0.1:6767:6767']
+  headroom:
+    ports: ['127.0.0.1:8787:8787']

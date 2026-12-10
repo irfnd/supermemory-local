@@ -44,6 +44,7 @@ if [ "$MCP_ONLY" -eq 0 ]; then
   echo "  - 9router:     http://127.0.0.1:20128 (dashboard + /v1)"
   echo "  - LLM proxy:   http://127.0.0.1:20129"
   echo "  - Zed adapter: http://127.0.0.1:20130/v1/completions"
+  echo "  - Headroom:    http://127.0.0.1:8787 (called by 9router; enable its Compress context toggle)"
 fi
 echo "  - MCP gateway: http://127.0.0.1:$MCP_GATEWAY_PORT/<server>/mcp (mcp-config.json)"
 echo "  - Logs:        bun run logs | $GATEWAY_LOG"

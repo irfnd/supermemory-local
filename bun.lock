@@ -23,6 +23,10 @@
         "@supermemory-local/shared": "workspace:*",
       },
     },
+    "apps/headroom": {
+      "name": "@supermemory-local/headroom",
+      "version": "1.0.0",
+    },
     "apps/hooks": {
       "name": "@supermemory-local/hooks",
       "version": "1.0.0",
@@ -93,6 +97,8 @@
     "@supermemory-local/client": ["@supermemory-local/client@workspace:packages/client"],
 
     "@supermemory-local/egress-proxy": ["@supermemory-local/egress-proxy@workspace:apps/egress-proxy"],
+
+    "@supermemory-local/headroom": ["@supermemory-local/headroom@workspace:apps/headroom"],
 
     "@supermemory-local/hooks": ["@supermemory-local/hooks@workspace:apps/hooks"],
 
