@@ -1,0 +1,6 @@
+{
+	"name": "@supermemory-local/headroom",
+	"version": "1.0.0",
+	"private": true,
+	"description": "ghcr.io/headroomlabs-ai/headroom image pinned by Dockerfile (Dockerfile only)"
+}
