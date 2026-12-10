@@ -131,13 +131,13 @@ Memakai tag `<project>_selftest` supaya catatan uji tidak bercampur dengan memor
 
 Tiap service di `apps/` dideploy sebagai **Application** Dokploy tersendiri dari repo yang sama (monorepo): lima container terpisah, masing-masing punya environment, volume, domain dan log sendiri. Mac hanya menjalankan hooks dan supergateway (server MCP seperti playwright butuh mesin Anda, jadi tetap lokal).
 
-| App Dokploy          | Dockerfile Path                      | Port    | Volume (Advanced → Volumes)                 | Domain                                                  |
-| -------------------- | ------------------------------------ | ------- | ------------------------------------------- | ------------------------------------------------------- |
-| `9router`            | `apps/9router/Dockerfile`            | `20128` | `ninerouter-data` → `/app/data`             | `router.example.com`                                    |
-| `llm-proxy`          | `apps/llm-proxy/Dockerfile`          | `20129` | -                                           | tidak ada (internal)                                    |
-| `supermemory-server` | `apps/supermemory-server/Dockerfile` | `6767`  | `supermemory-data` → `/data`                | `memory.example.com`                                    |
-| `zed-adapter`        | `apps/zed-adapter/Dockerfile`        | `20130` | -                                           | `zed.example.com` (opsional, wajib `ZED_ADAPTER_TOKEN`) |
-| `headroom`           | `apps/headroom/Dockerfile`           | `8787`  | `headroom-data` → `/home/nonroot/.headroom` | tidak ada (internal, hanya dipanggil 9router)           |
+| App Dokploy          | Dockerfile Path                      | Port    | Volume (Advanced → Volumes)         | Domain                                                  |
+| -------------------- | ------------------------------------ | ------- | ----------------------------------- | ------------------------------------------------------- |
+| `9router`            | `apps/9router/Dockerfile`            | `20128` | `ninerouter-data` → `/app/data`     | `router.example.com`                                    |
+| `llm-proxy`          | `apps/llm-proxy/Dockerfile`          | `20129` | -                                   | tidak ada (internal)                                    |
+| `supermemory-server` | `apps/supermemory-server/Dockerfile` | `6767`  | `supermemory-data` → `/data`        | `memory.example.com`                                    |
+| `zed-adapter`        | `apps/zed-adapter/Dockerfile`        | `20130` | -                                   | `zed.example.com` (opsional, wajib `ZED_ADAPTER_TOKEN`) |
+| `headroom`           | `apps/headroom/Dockerfile`           | `8787`  | `headroom-data` → `/root/.headroom` | tidak ada (internal, hanya dipanggil 9router)           |
 
 ### 1. Siapkan VPS dan domain
 
@@ -186,11 +186,11 @@ Variabel dibagi dua kelompok. Nilai yang harus sama di beberapa app ditulis **se
 | `llm-proxy`          | tidak ada (`OPENAI_BASE_URL` dan dimensi dari variabel project)                                                                                      |
 | `supermemory-server` | `OPENAI_MODEL`, `SUPERMEMORY_EMBEDDING_PROVIDER`, `SUPERMEMORY_EMBEDDING_MODEL`, `SUPERMEMORY_INGEST_CONCURRENCY`, `SUPERMEMORY_EMBEDDING_RAM_LIMIT` |
 | `zed-adapter`        | `ZED_ADAPTER_TOKEN` (`openssl rand -hex 24`), `ZED_ADAPTER_REASONING_EFFORT`                                                                         |
-| `headroom`           | tidak ada (`HEADROOM_COMPRESS_ALLOW_REMOTE=1` sudah di Dockerfile/compose; tanpa token, jangan beri domain publik)                                   |
+| `headroom`           | tidak ada (semua `HEADROOM_*` sudah diset di Dockerfile; tanpa token, jangan beri domain publik)                                                     |
 
 `OPENAI_BASE_URL` sengaja tidak dibagi: nilainya berbeda per app (`supermemory-server` ke `llm-proxy`, yang lain ke 9router). Variabel yang hanya dipakai di Mac (`SUPERMEMORY_API_URL`, `SUPERMEMORY_API_KEY`, `TRANSLATE_MODEL`, `CONTEXT7_API_KEY`) tidak dimasukkan ke Dokploy. Urutan pengisian: variabel project dulu (kecuali URL, isi setelah App Name tiap app ada), lalu `9router`, `llm-proxy`, `supermemory-server`, `zed-adapter`, `headroom`.
 
-Tab **Advanced** → **Volumes** → **Volume Mount** untuk `9router` dan `supermemory-server` sesuai tabel (data hilang tiap deploy tanpa volume). Biarkan replica 1.
+Tab **Advanced** → **Volumes** → **Volume Mount** untuk `9router`, `supermemory-server` dan `headroom` sesuai tabel (data hilang tiap deploy tanpa volume; milik `headroom` hanya cache kompresi dan log). Biarkan replica 1.
 
 > **Jangan ganti atau buat ulang app `llm-proxy`.** Server memori mengunci alamat embedding-nya (`embedding-plan.json`), jadi App Name baru membuat store lama menolak boot. Bila terpaksa, kembalikan App Name yang sama.
 
@@ -259,9 +259,9 @@ bun run launchd uninstall    # hapus kedua agent (log di data/ tetap); pakai ini
 
 ### 10. Pembaruan dan backup
 
-- Perubahan kode: push ke branch, lalu **Deploy** ulang app yang berubah. Untuk deploy otomatis, salin **Webhook URL** dari tab **Deployments** tiap app ke repo (Settings → Webhooks, event Push), dan isi **Watch Paths** (tab General) supaya push hanya men-deploy app yang terkena: `apps/llm-proxy/**`, `packages/shared/**`, `bun.lock` untuk `llm-proxy` (sama untuk `zed-adapter`); `apps/supermemory-server/**` untuk server memori; `apps/9router/**` untuk 9router.
-- Versi 9router: `ARG NINEROUTER_VERSION` di `apps/9router/Dockerfile`. Versi supermemory-server: `ARG SUPERMEMORY_VERSION` di `apps/supermemory-server/Dockerfile`. Versi Headroom: `ARG HEADROOM_VERSION` di `apps/headroom/Dockerfile`.
-- **Compress context (Headroom) di 9router:** setelah `headroom` dan `9router` ter-deploy, buka dashboard 9router → Token Saver, aktifkan **Compress context** dan isi URL Headroom (`http://headroom:8787` untuk compose lokal; `http://<App Name headroom>:8787` di Dokploy). Env `HEADROOM_URL` hanya menjadi default untuk instalasi baru: nilai yang sudah tersimpan di DB 9router menang, jadi ganti di dashboard, bukan hanya di env. 9Router memanggil `POST {URL}/v1/compress` sebelum meneruskan request ke provider dan gagal-terbuka (request asli dikirim) bila Headroom mati atau error. Jangan beri app `headroom` domain publik: compose/Dockerfile menyetel `HEADROOM_COMPRESS_ALLOW_REMOTE=1` supaya 9router antar-container bisa memanggil `/v1/compress`, dan tanpa token rutenya terbuka untuk siapa pun yang bisa menjangkau port 8787.
+- Perubahan kode: push ke branch, lalu **Deploy** ulang app yang berubah. Untuk deploy otomatis, salin **Webhook URL** dari tab **Deployments** tiap app ke repo (Settings → Webhooks, event Push), dan isi **Watch Paths** (tab General) supaya push hanya men-deploy app yang terkena: `apps/llm-proxy/**`, `packages/shared/**`, `bun.lock` untuk `llm-proxy` (sama untuk `zed-adapter`); `apps/supermemory-server/**` untuk server memori; `apps/9router/**` untuk 9router; `apps/headroom/**` untuk Headroom.
+- Versi 9router: `ARG NINEROUTER_VERSION` di `apps/9router/Dockerfile`. Versi supermemory-server: `ARG SUPERMEMORY_VERSION` di `apps/supermemory-server/Dockerfile`. Versi Headroom: `ARG HEADROOM_VERSION` di `apps/headroom/Dockerfile`. Dockerfile adalah satu-satunya sumber versi; `NINEROUTER_VERSION` atau `HEADROOM_VERSION` di `.env` hanya menimpanya untuk compose, jadi biarkan kosong kecuali ingin mengunci versi lain.
+- **Compress context (Headroom) di 9router:** setelah `headroom` dan `9router` ter-deploy, buka dashboard 9router → Token Saver, aktifkan **Compress context** dan isi URL Headroom (`http://headroom:8787` untuk compose lokal; `http://<App Name headroom>:8787` di Dokploy). Env `HEADROOM_URL` hanya menjadi default untuk instalasi baru: nilai yang sudah tersimpan di DB 9router menang, jadi ganti di dashboard, bukan hanya di env. 9Router memanggil `POST {URL}/v1/compress` sebelum meneruskan request ke provider dan gagal-terbuka (request asli dikirim) bila Headroom mati atau error. Jangan beri app `headroom` domain publik: Dockerfile menyetel `HEADROOM_COMPRESS_ALLOW_REMOTE=1` supaya 9router antar-container bisa memanggil `/v1/compress`, dan tanpa token rutenya terbuka untuk siapa pun yang bisa menjangkau port 8787.
 - Backup: volume `supermemory-data` (memori) dan `ninerouter-data` (login provider).
 - **Upgrade supermemory-server** (prosedur resmi, <https://supermemory.ai/docs/self-hosting/docker>): (1) tunggu impor/ingest selesai, karena restart mematikan antrean dokumen yang sedang diproses; (2) hentikan app lalu salin seluruh `/data` (di VPS: `docker run --rm -v <volume>:/data -v "$PWD":/backup alpine tar czf /backup/supermemory-data.tgz -C /data .`); (3) naikkan `ARG SUPERMEMORY_VERSION`, push, **Deploy**; (4) cek `GET /v3/health` lalu `bun run test-memory` dengan `SUPERMEMORY_API_KEY` terisi. Server baru memverifikasi backup lengkap sebelum memigrasi store, dan cleanup-nya bisa menghapus dokumen duplikat lama beserta tautan sumbernya. Rollback hanya dengan memulihkan backup dan memakai versi lama; jangan arahkan image lama ke store yang sudah dimigrasi. Jangan `docker compose down -v` atau hapus volume.
 

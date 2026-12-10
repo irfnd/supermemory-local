@@ -2,7 +2,7 @@ name: supermemory
 
 services:
   9router:
-    build: { context: ., dockerfile: apps/9router/Dockerfile, args: { NINEROUTER_VERSION: '${NINEROUTER_VERSION:-0.5.131}' } }
+    build: { context: ., dockerfile: apps/9router/Dockerfile, args: [NINEROUTER_VERSION] }
     restart: unless-stopped
     environment:
       DATA_DIR: /app/data
@@ -13,18 +13,9 @@ services:
     expose: ['20128']
 
   headroom:
-    build: { context: ., dockerfile: apps/headroom/Dockerfile, args: { HEADROOM_VERSION: '${HEADROOM_VERSION:-0.46.0}' } }
+    build: { context: ., dockerfile: apps/headroom/Dockerfile, args: [HEADROOM_VERSION] }
     restart: unless-stopped
-    command: ['--host', '0.0.0.0', '--port', '8787']
-    environment:
-      HEADROOM_HOST: 0.0.0.0
-      # 9router calls /v1/compress from another container; without this the route 404s for non-loopback callers.
-      HEADROOM_COMPRESS_ALLOW_REMOTE: '1'
-      # Required to bind 0.0.0.0 without a token; safe here because the port is only
-      # `expose`d internally and published on loopback locally.
-      HEADROOM_ALLOW_UNAUTHENTICATED_BIND: '1'
-      HEADROOM_BEACON: 'off'
-    volumes: ['headroom-data:/home/nonroot/.headroom']
+    volumes: ['headroom-data:/root/.headroom']
     expose: ['8787']
 
   llm-proxy:
