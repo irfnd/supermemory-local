@@ -8,19 +8,35 @@ Kode ditulis dalam TypeScript sebagai **monorepo Bun workspaces** (satu folder p
 
 ## 🧩 Arsitektur
 
-```text
- Mac                                              Docker Compose (Mac atau VPS)
-┌───────────────────────────────┐   HTTP    ┌──────────────────────────────────────────────────┐
-│ Claude Code / Antigravity /   │──────────▶│ supermemory :6767   (server memori + embedding)  │
-│ OpenCode  ── hooks (bun)      │           │      │ LLM + embeddings                          │
-│                               │           │      ▼                                           │
-│ supergateway :20131 (MCP)     │           │ llm-proxy :20129 ──▶ 9router :20128 ──▶ provider │
-│                               │           │                          │ /v1/compress        │
-│                               │           │                          ▼                     │
-│                               │           │                       headroom :8787           │
-│                               │           │                          ▲                       │
-│ Zed ──────────────────────────┼──────────▶│ zed-adapter :20130 ──────┘                       │
-└───────────────────────────────┘           └──────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph mac["Mac"]
+        agents["Claude Code / Antigravity / OpenCode"]
+        hooks["hooks (bun)"]
+        gateway["supergateway :20131<br/>server MCP"]
+        zed["Zed"]
+    end
+
+    subgraph docker["Docker Compose (Mac atau VPS)"]
+        memory["supermemory :6767<br/>server memori + embedding"]
+        proxy["llm-proxy :20129"]
+        router["9router :20128"]
+        headroom["headroom :8787"]
+        adapter["zed-adapter :20130"]
+    end
+
+    provider(["provider LLM"])
+
+    agents --> hooks
+    agents -- MCP --> gateway
+    hooks -- HTTP --> memory
+    hooks -- terjemahan --> router
+    memory -- "LLM (dan embedding non-lokal)" --> proxy
+    proxy --> router
+    zed -- /v1/completions --> adapter
+    adapter -- /chat/completions --> router
+    router -- "/v1/compress (opsional)" --> headroom
+    router --> provider
 ```
 
 | Layanan       | Berjalan di                                    | Fungsi                                                                                                          |
