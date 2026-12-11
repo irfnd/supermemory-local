@@ -5,6 +5,7 @@ import path from 'node:path';
 import { LOGGER } from '@supermemory-local/shared/logger';
 import { loadInstallerPaths } from '@/installer/config.ts';
 import { createContainer } from '@/installer/container.ts';
+import { HookCommands } from '@/installer/hook-commands.ts';
 import { InstallerCli } from '@/installer/installer-cli.ts';
 
 const setup = () => {
@@ -40,11 +41,24 @@ test('antigravity hook and opencode plugin are written with the absolute hook co
 	const agy = readJson(paths.antigravityHooks)['supermemory-local'];
 	expect(agy.PreInvocation[0].command).toContain(paths.hookBin);
 	const plugin = fs.readFileSync(path.join(paths.opencodeDir, 'plugins', 'supermemory-local.ts'), 'utf-8');
-	expect(plugin).toContain(JSON.stringify([paths.bun, `--env-file=${paths.envFile}`, paths.hookBin]));
+	expect(plugin).toContain(JSON.stringify(new HookCommands(paths).argv()));
 
 	cli.run('uninstall', 'all');
 	expect(readJson(paths.antigravityHooks)['supermemory-local']).toBeUndefined();
 	expect(fs.existsSync(path.join(paths.opencodeDir, 'plugins', 'supermemory-local.ts'))).toBe(false);
+});
+
+test('hook command ignores the bunfig.toml of the project it runs in', () => {
+	const project = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-project-'));
+	fs.writeFileSync(path.join(project, 'bunfig.toml'), 'preload = ["./preload.ts"]\n');
+	fs.writeFileSync(path.join(project, 'preload.ts'), 'console.log("project code ran");\n');
+	const hookBin = path.join(project, 'hook.ts');
+	fs.writeFileSync(hookBin, 'console.log("hook ran");\n');
+	const commands = new HookCommands({ ...loadInstallerPaths(project), hookBin });
+
+	for (const argv of [commands.argv(), ['sh', '-c', commands.shell('claude-code', 'start')]]) {
+		expect(Bun.spawnSync(argv, { cwd: project }).stdout.toString()).toBe('hook ran\n');
+	}
 });
 
 test('unknown action or target is rejected', () => {

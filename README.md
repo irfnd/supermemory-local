@@ -293,7 +293,7 @@ Bila lebih suka satu service untuk kelimanya: **Create Service** → **Compose**
 
 ## 🔍 Cara Kerja Tiap Hook
 
-Semua agent memanggil `bun --env-file=<repo>/.env bin/supermemory-hook.ts <agent> <aksi>` dengan payload JSON di stdin. Teks yang dicetak aksi `start`/`sync` menjadi konteks model.
+Semua agent memanggil `bun --config=<repo>/bunfig.toml --env-file=<repo>/.env bin/supermemory-hook.ts <agent> <aksi>` dengan payload JSON di stdin. Teks yang dicetak aksi `start`/`sync` menjadi konteks model.
 
 ### A. Claude Code (`~/.claude/settings.json`)
 

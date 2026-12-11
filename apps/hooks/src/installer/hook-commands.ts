@@ -12,7 +12,7 @@ export class HookCommands {
 	constructor(private readonly paths: InstallerPaths) {}
 
 	shell(agent: string, action: string): string {
-		return `"${this.paths.bun}" --env-file="${this.paths.envFile}" "${this.paths.hookBin}" ${agent} ${action}`;
+		return `"${this.paths.bun}" --config="${this.paths.bunConfig}" --env-file="${this.paths.envFile}" "${this.paths.hookBin}" ${agent} ${action}`;
 	}
 
 	entry(agent: string, action: string, timeout = 15): CommandEntry {
@@ -20,6 +20,6 @@ export class HookCommands {
 	}
 
 	argv(): string[] {
-		return [this.paths.bun, `--env-file=${this.paths.envFile}`, this.paths.hookBin];
+		return [this.paths.bun, `--config=${this.paths.bunConfig}`, `--env-file=${this.paths.envFile}`, this.paths.hookBin];
 	}
 }

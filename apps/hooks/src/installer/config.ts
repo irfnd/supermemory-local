@@ -6,6 +6,7 @@ export interface InstallerPaths {
 	bun: string;
 	hookBin: string;
 	envFile: string;
+	bunConfig: string;
 	pluginTemplate: string;
 	claudeSettings: string;
 	antigravityHooks: string;
@@ -20,6 +21,7 @@ export function loadInstallerPaths(home = os.homedir()): InstallerPaths {
 		bun: process.execPath,
 		hookBin: path.join(root, 'bin', 'supermemory-hook.ts'),
 		envFile: path.join(root, '.env'),
+		bunConfig: path.join(root, 'bunfig.toml'),
 		pluginTemplate: path.join(root, 'apps', 'hooks', 'src', 'opencode-plugin.ts'),
 		claudeSettings: path.join(home, '.claude', 'settings.json'),
 		antigravityHooks: path.join(home, '.gemini', 'config', 'hooks.json'),
