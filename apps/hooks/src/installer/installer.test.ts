@@ -48,6 +48,22 @@ test('antigravity hook and opencode plugin are written with the absolute hook co
 	expect(fs.existsSync(path.join(paths.opencodeDir, 'plugins', 'supermemory-local.ts'))).toBe(false);
 });
 
+test('codex hooks land in hooks.json next to foreign ones, uninstall removes only ours', () => {
+	const { paths, cli } = setup();
+	fs.mkdirSync(path.dirname(paths.codexHooks), { recursive: true });
+	const foreign = { matcher: '', hooks: [{ type: 'command', command: 'echo foreign' }] };
+	fs.writeFileSync(paths.codexHooks, JSON.stringify({ hooks: { Stop: [foreign] } }));
+
+	expect(cli.run('install', 'codex')).toBe(true);
+	const { hooks } = readJson(paths.codexHooks);
+	expect(Object.keys(hooks).sort()).toEqual(['PostToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+	expect(hooks.PostToolUse[0].matcher).toBe('Bash|apply_patch');
+	expect(hooks.Stop[1].hooks[0].command).toEndWith('codex stop');
+
+	expect(cli.run('uninstall', 'codex')).toBe(true);
+	expect(readJson(paths.codexHooks).hooks.Stop).toEqual([foreign]);
+});
+
 test('hook command ignores the bunfig.toml of the project it runs in', () => {
 	const project = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-project-'));
 	fs.writeFileSync(path.join(project, 'bunfig.toml'), 'preload = ["./preload.ts"]\n');

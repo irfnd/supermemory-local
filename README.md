@@ -1,6 +1,6 @@
 # Supermemory Local + 9router (Docker Compose)
 
-Memori persisten untuk agent coding. Server **Supermemory** ([supermemory.ai](https://supermemory.ai/docs/self-hosting/overview)), gateway LLM **9router**, dan dua relay kecil berjalan sebagai **container lewat Docker Compose**, di Mac Anda atau di VPS (Dokploy). Hooks untuk **Claude Code**, **Antigravity** dan **OpenCode** serta gateway MCP **supergateway** tetap berjalan di Mac.
+Memori persisten untuk agent coding. Server **Supermemory** ([supermemory.ai](https://supermemory.ai/docs/self-hosting/overview)), gateway LLM **9router**, dan dua relay kecil berjalan sebagai **container lewat Docker Compose**, di Mac Anda atau di VPS (Dokploy). Hooks untuk **Claude Code**, **Antigravity**, **OpenCode** dan **Codex CLI** serta gateway MCP **supergateway** tetap berjalan di Mac.
 
 Kode ditulis dalam TypeScript sebagai **monorepo Bun workspaces** (satu folder per service di `apps/`, kode bersama di `packages/`), dijalankan langsung oleh **Bun** (tanpa build), dengan dependency injection memakai **tsyringe**. Tiap service punya Dockerfile sendiri, sehingga bisa dideploy sebagai container terpisah di Dokploy. Memori diisolasi **per folder / repository Git** dan **dibagikan lintas sesi dan lintas agent CLI**.
 
@@ -11,7 +11,7 @@ Kode ditulis dalam TypeScript sebagai **monorepo Bun workspaces** (satu folder p
 ```mermaid
 flowchart LR
     subgraph mac["Mac"]
-        agents["Claude Code / Antigravity / OpenCode"]
+        agents["Claude Code / Antigravity / OpenCode / Codex CLI"]
         hooks["hooks (bun)"]
         gateway["supergateway :20131<br/>server MCP"]
         zed["Zed"]
@@ -316,11 +316,18 @@ Semua agent memanggil `bun --config=<repo>/bunfig.toml --env-file=<repo>/.env bi
 - Memakai API **OpenCode 2.x** (`export default { id, setup(ctx) }`, docs: opencode.ai/v2/docs/build/plugins/): `ctx.session.hook('context')` menyuntik memori sebelum tiap panggilan model, `ctx.tool.hook('execute.after')` mencatat tool, `session.execution.succeeded` menyimpan ringkasan, `session.compaction.ended` menyimpan ringkasan compaction (isi event belum terdokumentasi, belum terverifikasi).
 - Instance plugin lama bertahan di service latar belakang; jalankan `opencode service restart` setelah mengubah plugin. Plugin berubah hanya setelah `bun run install-hooks opencode`.
 
+### D. Codex CLI (`~/.codex/hooks.json`)
+
+- **`SessionStart`** (`startup|resume|clear|compact|fork`): `start`. **`UserPromptSubmit`**: `sync`. **`Stop`**: menyimpan `last_assistant_message`. Perilakunya sama dengan Claude Code.
+- **`PostToolUse`** (`Bash|apply_patch`): command shell read-only diabaikan; dari `apply_patch` hanya nama file yang dicatat.
+- **Wajib di-trust:** Codex melewati hook yang belum di-trust tanpa pesan error. Setelah `install-hooks codex`, jalankan `codex`, buka `/hooks`, lalu trust keempat hook. Ulangi bila command-nya berubah (misalnya repo pindah folder).
+- Ringkasan compaction tidak disimpan: payload `PostCompact` Codex tidak berisi teks ringkasan.
+
 ### Instalasi hooks
 
 ```bash
-bun run install-hooks [all|claude-code|antigravity|opencode]
-bun run uninstall-hooks [all|claude-code|antigravity|opencode]
+bun run install-hooks [all|claude-code|antigravity|opencode|codex]
+bun run uninstall-hooks [all|claude-code|antigravity|opencode|codex]
 ```
 
 Setiap file konfigurasi yang diubah dibackup dulu sebagai `.bak-<timestamp>`. Installer menulis path absolut bun dan repo ini, jadi pindah folder berarti pasang ulang.
@@ -353,7 +360,7 @@ Pakai model tanpa thinking berat. Isi `ZED_ADAPTER_TOKEN` untuk mewajibkan `Auth
 - Tambah/ubah server: edit `mcp-config.json`, cek dengan `bun run mcp:check`, lalu restart (`bun run stop:mcp && bun run start:mcp`).
 - Rahasia (`CONTEXT7_API_KEY`) ditulis sebagai `${VAR}` dan diisi dari `.env`; variabel kosong membuat gateway gagal start.
 - `port` di `mcp-config.json` dan `MCP_GATEWAY_PORT` harus sama (default `20131`).
-- Klien: Claude Code `claude mcp add --transport http -s user <nama> http://127.0.0.1:20131/<nama>/mcp`; Antigravity (`~/.gemini/config/mcp_config.json`) `{"serverUrl": "..."}`; OpenCode v2 (`opencode.json`) `"mcp": {"servers": {"<nama>": {"type": "remote", "url": "..."}}}`.
+- Klien: Claude Code `claude mcp add --transport http -s user <nama> http://127.0.0.1:20131/<nama>/mcp`; Antigravity (`~/.gemini/config/mcp_config.json`) `{"serverUrl": "..."}`; OpenCode v2 (`opencode.json`) `"mcp": {"servers": {"<nama>": {"type": "remote", "url": "..."}}}`; Codex CLI `codex mcp add <nama> --url http://127.0.0.1:20131/<nama>/mcp`.
 - Gateway mati berarti semua alat MCP gagal tersambung.
 
 ---

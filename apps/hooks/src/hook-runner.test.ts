@@ -51,6 +51,17 @@ test('change stores file edits tagged with the agent and skips read-only shell c
 	expect(client.saved[0]!.metadata).toMatchObject({ type: 'change_observation', agent: 'Claude Code', session: 's1' });
 });
 
+test('codex patches are stored as file names only, and its read-only commands are skipped', async () => {
+	const patch =
+		'*** Begin Patch\n*** Update File: a.ts\n*** Move to: b.ts\n@@\n-old\n+new\n*** Add File: c.ts\n+x\n*** End Patch';
+	await runner.run('codex', 'change', payload({ tool_name: 'apply_patch', tool_input: { command: patch } }));
+	await runner.run('codex', 'change', payload({ tool_name: 'Bash', tool_input: { command: "sed -n '1,80p' a.ts" } }));
+	expect(client.saved).toHaveLength(1);
+	expect(client.saved[0]!.content).toContain('File: a.ts, b.ts, c.ts');
+	expect(client.saved[0]!.content).not.toContain('-old');
+	expect(client.saved[0]!.metadata).toMatchObject({ agent: 'Codex CLI' });
+});
+
 test('start injects stored memories and extracted facts, Antigravity gets them as injectSteps', async () => {
 	client.documents = [
 		{

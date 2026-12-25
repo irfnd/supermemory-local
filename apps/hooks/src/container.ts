@@ -14,6 +14,7 @@ import { ProjectResolver } from '@supermemory-local/client/project-resolver';
 import { AGENT_ADAPTER } from '@/agents/agent.ts';
 import { AntigravityAdapter } from '@/agents/antigravity.ts';
 import { ClaudeCodeAdapter } from '@/agents/claude-code.ts';
+import { CodexAdapter } from '@/agents/codex.ts';
 import { OpenCodeAdapter } from '@/agents/opencode.ts';
 import { AgentRegistry } from '@/agents/registry.ts';
 import { HOOKS_CONFIG, loadHooksConfig } from '@/config.ts';
@@ -30,7 +31,7 @@ export function createContainer(env: Env = process.env): DependencyContainer {
 	provide(container, SUPERMEMORY_CONFIG, loadSupermemoryConfig(env));
 	provide(container, LOGGER, new FileLogger(config.logFile));
 
-	for (const adapter of [new ClaudeCodeAdapter(), new AntigravityAdapter(), new OpenCodeAdapter()]) {
+	for (const adapter of [new ClaudeCodeAdapter(), new AntigravityAdapter(), new OpenCodeAdapter(), new CodexAdapter()]) {
 		provide(container, AGENT_ADAPTER, adapter);
 	}
 

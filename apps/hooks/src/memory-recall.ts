@@ -44,7 +44,7 @@ export class MemoryRecall {
 		return [
 			`\n${OPEN}`,
 			`${CONTEXT_HEADER} ${project.projectName} (${project.rootDir})`,
-			'The following persistent memories are shared across previous sessions and all Agent CLIs (Claude Code, Antigravity, OpenCode):',
+			'The following persistent memories are shared across previous sessions and all Agent CLIs (Claude Code, Antigravity, OpenCode, Codex CLI):',
 			'',
 			...lines,
 			'[Memory Continuity Guide]',

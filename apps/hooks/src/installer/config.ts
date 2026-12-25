@@ -11,6 +11,7 @@ export interface InstallerPaths {
 	claudeSettings: string;
 	antigravityHooks: string;
 	opencodeDir: string;
+	codexHooks: string;
 }
 
 export const INSTALLER_PATHS = token<InstallerPaths>('InstallerPaths');
@@ -26,5 +27,6 @@ export function loadInstallerPaths(home = os.homedir()): InstallerPaths {
 		claudeSettings: path.join(home, '.claude', 'settings.json'),
 		antigravityHooks: path.join(home, '.gemini', 'config', 'hooks.json'),
 		opencodeDir: path.join(home, '.config', 'opencode'),
+		codexHooks: path.join(home, '.codex', 'hooks.json'),
 	};
 }

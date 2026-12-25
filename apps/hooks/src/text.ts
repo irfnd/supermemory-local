@@ -39,7 +39,7 @@ export const truncate = (text: string, max: number): string => (text.length > ma
 export const indentContinuation = (text: string): string => text.replace(/\n/g, '\n  ');
 
 const READONLY_COMMAND =
-	/^\s*(cd\s+\S+\s*&&\s*)?(rtk\s+)?(ls|ll|pwd|cat|head|tail|less|wc|grep|rg|find|fd|which|echo|tree|git (status|log|diff|show|branch))\b/;
+	/^\s*(cd\s+\S+\s*&&\s*)?(rtk\s+)?(ls|ll|pwd|cat|head|tail|less|wc|nl|sed -n|grep|rg|find|fd|which|echo|tree|git (status|log|diff|show|branch))\b/;
 
 // ponytail: prefix heuristic, read-only shell commands flood memory with noise
 export const isReadOnlyCommand = (command: string): boolean => READONLY_COMMAND.test(command);
