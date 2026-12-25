@@ -3,7 +3,7 @@
 	"version": "1.0.0",
 	"author": "Irfnd <irfandiabimanyu@gmail.com>",
 	"license": "MIT",
-	"description": "Self-hosted Supermemory with 9router, run by docker compose, plus hooks for Claude Code, Antigravity and OpenCode",
+	"description": "Self-hosted Supermemory with 9router, run by docker compose, plus hooks for Claude Code, Antigravity, OpenCode and Codex CLI",
 	"type": "module",
 	"private": true,
 	"bin": {
@@ -35,6 +35,7 @@
 		"claude-code",
 		"antigravity",
 		"opencode",
+		"codex",
 		"local-ai"
 	],
 	"devDependencies": {

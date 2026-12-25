@@ -10,6 +10,7 @@ import { ConsoleLogger, LOGGER } from '@supermemory-local/shared/logger';
 import { AGENT_INSTALLER } from '@/installer/agent-installer.ts';
 import { AntigravityInstaller } from '@/installer/antigravity.ts';
 import { ClaudeCodeInstaller } from '@/installer/claude-code.ts';
+import { CodexInstaller } from '@/installer/codex.ts';
 import { INSTALLER_PATHS, loadInstallerPaths, type InstallerPaths } from '@/installer/config.ts';
 import { ConfigFiles } from '@/installer/config-files.ts';
 import { HookCommands } from '@/installer/hook-commands.ts';
@@ -28,6 +29,7 @@ export function createContainer(paths: InstallerPaths = loadInstallerPaths()): D
 	provide(container, AGENT_INSTALLER, new ClaudeCodeInstaller(...deps(container)));
 	provide(container, AGENT_INSTALLER, new AntigravityInstaller(...deps(container)));
 	provide(container, AGENT_INSTALLER, new OpenCodeInstaller(...deps(container)));
+	provide(container, AGENT_INSTALLER, new CodexInstaller(...deps(container)));
 	singleton(
 		container,
 		InstallerCli,
